@@ -106,7 +106,7 @@
             jobVacanciesContainer.innerHTML = data.data.map(item => {
               const safeTitle = escapeSafe(item.title);
               const safeSlug = encodeURIComponent(item.slug);
-              const safeDept = escapeSafe(item.department || 'Kerala Govt');
+              const safeDept = escapeSafe(item.department && item.department.trim() ? item.department.trim() : '');
               const d = new Date(item.last_date);
               const formattedDate = (!item.last_date || isNaN(d.getTime())) ? '' : `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
               const badgeHtml = item.is_featured
@@ -122,8 +122,8 @@
                     ${badgeHtml}
                   </div>
                   <div class="flex items-center gap-2 text-[10px] text-slate-500 font-mono mt-1">
-                    <span class="text-emerald-700 font-semibold truncate max-w-[130px]">${safeDept}</span>
-                    ${formattedDate ? '<span>•</span><span class="text-amber-700 font-medium">Last: ' + formattedDate + '</span>' : ''}
+                    ${safeDept ? `<span class="text-emerald-700 font-semibold truncate max-w-[130px]">${safeDept}</span>` : '<span class="text-emerald-700 font-semibold">View Details &rarr;</span>'}
+                    ${formattedDate ? (safeDept ? '<span>•</span>' : '') + '<span class="text-amber-700 font-medium">Last: ' + formattedDate + '</span>' : ''}
                   </div>
                 </a>
               `;

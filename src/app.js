@@ -105,6 +105,7 @@ app.use('/storage/blog-images', express.static(path.join(__dirname, '../storage/
 app.use('/storage/news-posters', express.static(path.join(__dirname, '../storage/news-posters')));
 app.use('/storage/sliders', express.static(path.join(__dirname, '../storage/sliders')));
 app.use('/storage/page-assets', express.static(path.join(__dirname, '../storage/page-assets')));
+app.use('/storage/job-assets', express.static(path.join(__dirname, '../storage/job-assets')));
 
 // CSRF Token Provider Endpoint
 app.get('/api/v1/csrf-token', (req, res) => {

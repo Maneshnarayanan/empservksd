@@ -136,6 +136,43 @@ const uploadPageAttachment = multer({
   fileFilter: downloadFileFilter,
 });
 
+// Configure disk storage for Job Vacancy Assets (Posters & Attachments)
+const jobAssetStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const { JOB_ASSETS_DIR } = require('../utils/storage');
+    cb(null, JOB_ASSETS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const safeName = generateSafeFilename(file.originalname);
+    cb(null, safeName);
+  },
+});
+
+function jobAssetFileFilter(req, file, cb) {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (file.fieldname === 'poster') {
+    const allowedMime = ALLOWED_IMAGE_TYPES[ext];
+    if (!allowedMime || (!file.mimetype.startsWith('image/') && file.mimetype !== 'image/svg+xml')) {
+      return cb(new Error('Poster file type is not permitted. Allowed images: JPEG, PNG, WebP, SVG.'), false);
+    }
+    return cb(null, true);
+  }
+
+  const allowedMime = ALLOWED_DOWNLOAD_TYPES[ext] || ALLOWED_IMAGE_TYPES[ext];
+  if (!allowedMime) {
+    return cb(new Error(`Attachment extension "${ext}" is not permitted for upload.`), false);
+  }
+  cb(null, true);
+}
+
+const uploadJobAssets = multer({
+  storage: jobAssetStorage,
+  limits: {
+    fileSize: parseInt(process.env.MAX_UPLOAD_SIZE_BYTES || '15728640', 10), // 15MB
+  },
+  fileFilter: jobAssetFileFilter,
+});
+
 module.exports = {
   uploadDownload,
   uploadBlogImage,
@@ -143,4 +180,5 @@ module.exports = {
   uploadSlider,
   uploadPageImage,
   uploadPageAttachment,
+  uploadJobAssets,
 };

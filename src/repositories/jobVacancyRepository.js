@@ -1,6 +1,13 @@
 const db = require('../config/database');
 const { slugify } = require('../utils/slugify');
 
+function parseBool(val, defaultVal = false) {
+  if (val === undefined || val === null || val === '') return defaultVal;
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') return val.trim().toLowerCase() === 'true' || val.trim() === '1';
+  return Boolean(val);
+}
+
 /**
  * Normalizes and formats a vacancy database record.
  */
@@ -19,6 +26,7 @@ function hydrateJob(row) {
   return {
     ...row,
     blocks: parsedBlocks,
+    poster_url: row.poster_url || null,
     view_count: Number(row.view_count) || 0,
     display_order: Number(row.display_order) || 0,
     is_featured: Boolean(row.is_featured),
@@ -79,10 +87,11 @@ async function findAll({
     params.push(`%${search.trim().toLowerCase()}%`);
     whereClauses.push(`(
       LOWER(title) LIKE $${params.length}
-      OR LOWER(department) LIKE $${params.length}
+      OR LOWER(COALESCE(department, '')) LIKE $${params.length}
       OR LOWER(COALESCE(category_no, '')) LIKE $${params.length}
       OR LOWER(COALESCE(location, '')) LIKE $${params.length}
       OR LOWER(COALESCE(qualification, '')) LIKE $${params.length}
+      OR LOWER(COALESCE(description, '')) LIKE $${params.length}
     )`);
   }
 
@@ -100,7 +109,7 @@ async function findAll({
   const dataQuery = `
     SELECT id, title, slug, department, category_no, scale_of_pay, qualification, age_limit,
            last_date, vacancy_count, job_type, application_fee, location, description, how_to_apply,
-           official_notification_url, apply_url, is_featured, is_active, display_order,
+           official_notification_url, apply_url, poster_url, is_featured, is_active, display_order,
            COALESCE(view_count, 0) as view_count, blocks, created_at, updated_at
     FROM job_vacancies
     ${whereStr}
@@ -128,7 +137,8 @@ async function findSidebarVacancies({ limit = 5 } = {}) {
   const safeLimit = Math.max(1, Math.min(20, parseInt(limit, 10) || 5));
   const query = `
     SELECT id, title, slug, department, category_no, scale_of_pay, last_date,
-           vacancy_count, location, is_featured, is_active, COALESCE(view_count, 0) as view_count
+           vacancy_count, location, poster_url, apply_url, official_notification_url,
+           is_featured, is_active, COALESCE(view_count, 0) as view_count
     FROM job_vacancies
     WHERE is_active = true
     ORDER BY display_order ASC, is_featured DESC, last_date ASC NULLS LAST, id DESC
@@ -145,7 +155,7 @@ async function findBySlug(slug, { onlyActive = false } = {}) {
   let query = `
     SELECT id, title, slug, department, category_no, scale_of_pay, qualification, age_limit,
            last_date, vacancy_count, job_type, application_fee, location, description, how_to_apply,
-           official_notification_url, apply_url, is_featured, is_active, display_order,
+           official_notification_url, apply_url, poster_url, is_featured, is_active, display_order,
            COALESCE(view_count, 0) as view_count, blocks, created_at, updated_at
     FROM job_vacancies
     WHERE slug = $1
@@ -169,7 +179,7 @@ async function findById(id) {
   const query = `
     SELECT id, title, slug, department, category_no, scale_of_pay, qualification, age_limit,
            last_date, vacancy_count, job_type, application_fee, location, description, how_to_apply,
-           official_notification_url, apply_url, is_featured, is_active, display_order,
+           official_notification_url, apply_url, poster_url, is_featured, is_active, display_order,
            COALESCE(view_count, 0) as view_count, blocks, created_at, updated_at
     FROM job_vacancies
     WHERE id = $1;
@@ -189,34 +199,37 @@ async function create(data) {
     INSERT INTO job_vacancies (
       title, slug, department, category_no, scale_of_pay, qualification, age_limit,
       last_date, vacancy_count, job_type, application_fee, location, description, how_to_apply,
-      official_notification_url, apply_url, is_featured, is_active, display_order, view_count, blocks
+      official_notification_url, apply_url, poster_url, is_featured, is_active, display_order, view_count, blocks
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7,
       $8, $9, $10, $11, $12, $13, $14,
-      $15, $16, $17, $18, $19, 0, $20
+      $15, $16, $17, $18, $19, $20, 0, $21
     )
     RETURNING *;
   `;
 
+  const trimOrNull = (val) => (val && String(val).trim() ? String(val).trim() : null);
+
   const values = [
     data.title.trim(),
     finalSlug,
-    data.department.trim(),
-    data.category_no ? data.category_no.trim() : null,
-    data.scale_of_pay ? data.scale_of_pay.trim() : null,
-    data.qualification ? data.qualification.trim() : null,
-    data.age_limit ? data.age_limit.trim() : null,
+    data.department ? String(data.department).trim() : '',
+    trimOrNull(data.category_no),
+    trimOrNull(data.scale_of_pay),
+    trimOrNull(data.qualification),
+    trimOrNull(data.age_limit),
     data.last_date || null,
-    data.vacancy_count ? data.vacancy_count.trim() : null,
-    data.job_type ? data.job_type.trim() : 'Permanent',
-    data.application_fee ? data.application_fee.trim() : 'Free (Kerala PSC OTR)',
-    data.location ? data.location.trim() : 'Kasaragod / Kerala',
+    trimOrNull(data.vacancy_count),
+    trimOrNull(data.job_type),
+    trimOrNull(data.application_fee),
+    trimOrNull(data.location),
     data.description || null,
     data.how_to_apply || null,
-    data.official_notification_url ? data.official_notification_url.trim() : null,
-    data.apply_url ? data.apply_url.trim() : null,
-    Boolean(data.is_featured),
-    data.is_active !== undefined ? Boolean(data.is_active) : true,
+    trimOrNull(data.official_notification_url),
+    trimOrNull(data.apply_url),
+    trimOrNull(data.poster_url),
+    parseBool(data.is_featured, false),
+    parseBool(data.is_active, true),
     parseInt(data.display_order, 10) || 0,
     blocksJson,
   ];
@@ -226,63 +239,79 @@ async function create(data) {
 }
 
 /**
- * Update an existing job vacancy.
+ * Update an existing job vacancy (preserving omitted fields cleanly).
  */
 async function update(id, data) {
-  let slug = data.slug;
-  if (slug) {
-    slug = await ensureUniqueSlug(slug, id);
+  const existing = await findById(id);
+  if (!existing) return null;
+
+  let slug = existing.slug;
+  if (data.slug !== undefined && data.slug !== null && String(data.slug).trim()) {
+    slug = await ensureUniqueSlug(data.slug, id);
   }
+
+  const pickTrimOrNull = (key) => {
+    if (data[key] === undefined) return existing[key] ?? null;
+    if (data[key] === null) return null;
+    const trimmed = String(data[key]).trim();
+    return trimmed ? trimmed : null;
+  };
+
+  const blocksJson = data.blocks !== undefined
+    ? JSON.stringify(Array.isArray(data.blocks) ? data.blocks : [])
+    : JSON.stringify(existing.blocks || []);
 
   const query = `
     UPDATE job_vacancies
     SET
-      title = COALESCE($1, title),
-      slug = COALESCE($2, slug),
-      department = COALESCE($3, department),
+      title = $1,
+      slug = $2,
+      department = $3,
       category_no = $4,
       scale_of_pay = $5,
       qualification = $6,
       age_limit = $7,
       last_date = $8,
       vacancy_count = $9,
-      job_type = COALESCE($10, job_type),
+      job_type = $10,
       application_fee = $11,
-      location = COALESCE($12, location),
+      location = $12,
       description = $13,
       how_to_apply = $14,
       official_notification_url = $15,
       apply_url = $16,
-      is_featured = COALESCE($17, is_featured),
-      is_active = COALESCE($18, is_active),
-      display_order = COALESCE($19, display_order),
-      blocks = CASE WHEN $20::text IS NOT NULL THEN $20::jsonb ELSE blocks END,
+      poster_url = $17,
+      is_featured = $18,
+      is_active = $19,
+      display_order = $20,
+      blocks = $21::jsonb,
       updated_at = CURRENT_TIMESTAMP
-    WHERE id = $21
+    WHERE id = $22
     RETURNING *;
   `;
 
   const values = [
-    data.title ? data.title.trim() : null,
-    slug || null,
-    data.department ? data.department.trim() : null,
-    data.category_no !== undefined ? (data.category_no ? data.category_no.trim() : null) : null,
-    data.scale_of_pay !== undefined ? (data.scale_of_pay ? data.scale_of_pay.trim() : null) : null,
-    data.qualification !== undefined ? (data.qualification ? data.qualification.trim() : null) : null,
-    data.age_limit !== undefined ? (data.age_limit ? data.age_limit.trim() : null) : null,
-    data.last_date !== undefined ? data.last_date : null,
-    data.vacancy_count !== undefined ? (data.vacancy_count ? data.vacancy_count.trim() : null) : null,
-    data.job_type !== undefined ? (data.job_type ? data.job_type.trim() : 'Permanent') : null,
-    data.application_fee !== undefined ? (data.application_fee ? data.application_fee.trim() : null) : null,
-    data.location !== undefined ? (data.location ? data.location.trim() : null) : null,
-    data.description !== undefined ? data.description : null,
-    data.how_to_apply !== undefined ? data.how_to_apply : null,
-    data.official_notification_url !== undefined ? (data.official_notification_url ? data.official_notification_url.trim() : null) : null,
-    data.apply_url !== undefined ? (data.apply_url ? data.apply_url.trim() : null) : null,
-    data.is_featured !== undefined ? Boolean(data.is_featured) : null,
-    data.is_active !== undefined ? Boolean(data.is_active) : null,
-    data.display_order !== undefined ? parseInt(data.display_order, 10) : null,
-    data.blocks !== undefined ? JSON.stringify(data.blocks) : null,
+    data.title !== undefined && String(data.title).trim() ? String(data.title).trim() : existing.title,
+    slug,
+    data.department !== undefined ? String(data.department || '').trim() : (existing.department || ''),
+    pickTrimOrNull('category_no'),
+    pickTrimOrNull('scale_of_pay'),
+    pickTrimOrNull('qualification'),
+    pickTrimOrNull('age_limit'),
+    data.last_date !== undefined ? (data.last_date || null) : existing.last_date,
+    pickTrimOrNull('vacancy_count'),
+    pickTrimOrNull('job_type'),
+    pickTrimOrNull('application_fee'),
+    pickTrimOrNull('location'),
+    data.description !== undefined ? (data.description || null) : existing.description,
+    data.how_to_apply !== undefined ? (data.how_to_apply || null) : existing.how_to_apply,
+    pickTrimOrNull('official_notification_url'),
+    pickTrimOrNull('apply_url'),
+    pickTrimOrNull('poster_url'),
+    data.is_featured !== undefined ? parseBool(data.is_featured, existing.is_featured) : existing.is_featured,
+    data.is_active !== undefined ? parseBool(data.is_active, existing.is_active) : existing.is_active,
+    data.display_order !== undefined && data.display_order !== '' ? parseInt(data.display_order, 10) : existing.display_order,
+    blocksJson,
     id,
   ];
 

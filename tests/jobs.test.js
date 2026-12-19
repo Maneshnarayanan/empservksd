@@ -266,6 +266,74 @@ describe('Job Vacancies & Public/Admin Recruitment Desk APIs', () => {
       await agent.delete(`/api/v1/admin/jobs/${dynId}`).set('X-CSRF-Token', csrfToken);
     });
 
+    it('should create, serve, update and remove files for simplified poster-based job vacancy', async () => {
+      // 1. Reject invalid poster file type
+      const invalidRes = await agent
+        .post('/api/v1/admin/jobs')
+        .set('X-CSRF-Token', csrfToken)
+        .field('title', 'Invalid Poster Upload Test')
+        .attach('poster', Buffer.from('not an image'), 'malicious.exe');
+      expect(invalidRes.status).toBe(400);
+      expect(invalidRes.body.success).toBe(false);
+
+      // 2. Create simplified vacancy without department using multipart uploads
+      const createRes = await agent
+        .post('/api/v1/admin/jobs')
+        .set('X-CSRF-Token', csrfToken)
+        .field('title', 'Hospital Lab Technician — Kasaragod Walk-in 2026')
+        .field('description', 'Walk-in interview details inside poster.\nBring original certificates & Bio-data.')
+        .field('apply_url', 'https://arogyakeralam.gov.in/apply')
+        .field('is_active', 'true')
+        .field('is_featured', 'false')
+        .attach('poster', Buffer.from('fake png bytes'), 'vacancy_poster.png')
+        .attach('attachment', Buffer.from('%PDF-1.4 fake notice'), 'vacancy_notice.pdf');
+
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.success).toBe(true);
+      const job = createRes.body.data;
+      expect(job.id).toBeDefined();
+      expect(job.department).toBe('');
+      expect(job.is_active).toBe(true);
+      expect(job.is_featured).toBe(false);
+      expect(job.poster_url).toMatch(/^\/storage\/job-assets\/.+\.png$/);
+      expect(job.official_notification_url).toMatch(/^\/storage\/job-assets\/.+\.pdf$/);
+      expect(job.apply_url).toBe('https://arogyakeralam.gov.in/apply');
+
+      // 3. Verify uploaded poster & attachment are served statically
+      const posterRes = await request(app).get(job.poster_url);
+      expect(posterRes.status).toBe(200);
+      const attachRes = await request(app).get(job.official_notification_url);
+      expect(attachRes.status).toBe(200);
+
+      // 4. Verify public endpoint & XSS sanitization check
+      const pubRes = await request(app).get(`/api/v1/jobs/${job.slug}`);
+      expect(pubRes.status).toBe(200);
+      expect(pubRes.body.data.poster_url).toBe(job.poster_url);
+
+      // 5. Update: clear poster, toggle string booleans, clear apply_url
+      const updateRes = await agent
+        .put(`/api/v1/admin/jobs/${job.id}`)
+        .set('X-CSRF-Token', csrfToken)
+        .field('title', 'Hospital Lab Technician — Updated')
+        .field('description', 'Updated notes & <script>alert(1)</script> safe text')
+        .field('apply_url', '')
+        .field('remove_poster', 'true')
+        .field('is_active', 'false')
+        .field('is_featured', 'true');
+
+      expect(updateRes.status).toBe(200);
+      expect(updateRes.body.data.poster_url).toBeNull();
+      expect(updateRes.body.data.apply_url).toBeNull();
+      expect(updateRes.body.data.is_active).toBe(false);
+      expect(updateRes.body.data.is_featured).toBe(true);
+      expect(updateRes.body.data.description).not.toContain('<script>');
+      expect(updateRes.body.data.official_notification_url).toBe(job.official_notification_url);
+
+      // Cleanup
+      const delRes = await agent.delete(`/api/v1/admin/jobs/${job.id}`).set('X-CSRF-Token', csrfToken);
+      expect(delRes.status).toBe(200);
+    });
+
     it('should delete vacancy via DELETE /api/v1/admin/jobs/:id', async () => {
       const res = await agent
         .delete(`/api/v1/admin/jobs/${createdJobId}`)

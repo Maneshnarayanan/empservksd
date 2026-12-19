@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../../../middleware/authMiddleware');
 const { csrfMiddleware } = require('../../../middleware/csrfMiddleware');
-const { uploadDownload, uploadBlogImage, uploadNewsPoster, uploadSlider, uploadPageImage, uploadPageAttachment } = require('../../../middleware/uploadMiddleware');
+const { uploadDownload, uploadBlogImage, uploadNewsPoster, uploadSlider, uploadPageImage, uploadPageAttachment, uploadJobAssets } = require('../../../middleware/uploadMiddleware');
 
 const categoryController = require('../../../controllers/serviceCategoryController');
 const linkController = require('../../../controllers/serviceLinkController');
@@ -107,10 +107,14 @@ router.put('/pages/:id', customPageController.updatePage);
 router.delete('/pages/:id', customPageController.deletePage);
 
 // Job Vacancies CRUD
+const jobFileFields = uploadJobAssets.fields([
+  { name: 'poster', maxCount: 1 },
+  { name: 'attachment', maxCount: 1 },
+]);
 router.get('/jobs', jobVacancyController.getAllJobs);
 router.get('/jobs/:id', jobVacancyController.getJobById);
-router.post('/jobs', jobVacancyController.createJob);
-router.put('/jobs/:id', jobVacancyController.updateJob);
+router.post('/jobs', jobFileFields, jobVacancyController.createJob);
+router.put('/jobs/:id', jobFileFields, jobVacancyController.updateJob);
 router.delete('/jobs/:id', jobVacancyController.deleteJob);
 router.patch('/jobs/:id/status', jobVacancyController.toggleJobStatus);
 

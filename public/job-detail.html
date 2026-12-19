@@ -59,8 +59,8 @@
           <h4 id="sidebar-apply-title" class="font-extrabold text-sm sm:text-base leading-snug mb-3">
             Ready to submit application?
           </h4>
-          <p class="text-xs text-blue-200/90 mb-4 leading-relaxed">
-            Ensure your Kerala PSC One Time Registration (OTR) profile is up to date before applying.
+          <p id="sidebar-apply-note" class="text-xs text-blue-200/90 mb-4 leading-relaxed">
+            Use the direct links below to submit your application online or view the attached notification document.
           </p>
           <div class="space-y-2.5">
             <a id="btn-sidebar-apply" href="#" target="_blank" rel="noopener noreferrer" class="block w-full text-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-2.5 px-4 rounded-xl text-xs transition shadow-sm">
@@ -106,6 +106,23 @@
     </div>
   </main>
 
+  <!-- Full Poster Lightbox Modal -->
+  <div id="job-poster-lightbox" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-4" onclick="if(event.target.id === 'job-poster-lightbox') closePosterLightbox()">
+    <button type="button" onclick="closePosterLightbox()" class="fixed top-4 right-4 z-50 w-10 h-10 rounded-full bg-slate-800 hover:bg-red-600 text-white flex items-center justify-center text-xl font-bold shadow-xl border border-white/20 transition cursor-pointer">&times;</button>
+    <div class="max-w-[94vw] max-h-[92vh] bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col" onclick="event.stopPropagation()">
+      <div class="px-5 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-4 text-white">
+        <h4 id="job-lightbox-title" class="text-xs sm:text-sm font-bold truncate">Job Poster</h4>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="job-lightbox-download" href="#" download class="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold rounded-lg transition">Download</a>
+          <button type="button" onclick="closePosterLightbox()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer">Close</button>
+        </div>
+      </div>
+      <div class="p-3 sm:p-4 flex items-center justify-center overflow-auto bg-slate-950">
+        <img id="job-lightbox-img" src="" alt="Job Poster Full View" class="max-h-[78vh] max-w-[88vw] object-contain rounded-lg">
+      </div>
+    </div>
+  </div>
+
   <!-- SHARED_FOOTER -->
 
   <script>
@@ -142,8 +159,29 @@
     };
 
     function renderDynamicJobContent(job) {
+      let posterHtml = '';
+      if (job.poster_url && job.poster_url.trim()) {
+        window.__currentJobPoster = { src: job.poster_url, title: job.title || 'Job Poster' };
+        posterHtml = `
+          <div class="mb-6">
+            <div class="rounded-2xl border border-slate-200 bg-slate-950 p-2 sm:p-3 overflow-hidden shadow-sm">
+              <img
+                src="${escapeSafe(job.poster_url)}"
+                alt="${escapeSafe(job.title)}"
+                onclick="openCurrentPosterLightbox()"
+                class="w-full max-h-[680px] object-contain mx-auto rounded-xl cursor-pointer hover:opacity-95 transition"
+              >
+            </div>
+            <div class="flex items-center justify-end gap-3 mt-2 text-xs">
+              <button type="button" onclick="openCurrentPosterLightbox()" class="text-blue-800 hover:underline font-semibold cursor-pointer">🔍 Enlarge Poster</button>
+              <a href="${escapeSafe(job.poster_url)}" download class="text-slate-600 hover:text-slate-900 hover:underline font-semibold">⬇ Download Poster</a>
+            </div>
+          </div>
+        `;
+      }
+
       if (Array.isArray(job.blocks) && job.blocks.length > 0) {
-        return job.blocks.map(b => {
+        return posterHtml + job.blocks.map(b => {
           if (!b || typeof b !== 'object') return '';
           const type = b.type;
 
@@ -358,18 +396,46 @@
 
       let descHtml = '';
       if (job.description && job.description.trim()) {
+        const hasHtmlTags = /<(p|div|ul|ol|li|h[1-6]|br|table|blockquote|strong|b|em|a)\b/i.test(job.description);
+        const formattedDesc = hasHtmlTags
+          ? job.description
+          : `<div class="whitespace-pre-line text-slate-700 leading-relaxed">${escapeSafe(job.description)}</div>`;
         descHtml = `
-          <div class="prose prose-sm max-w-none text-slate-800 text-xs sm:text-sm leading-relaxed space-y-4 mb-8">
+          <div class="prose prose-sm max-w-none text-slate-800 text-xs sm:text-sm leading-relaxed space-y-4 mb-6">
             <h3 class="text-base font-extrabold text-slate-900 font-heading border-b border-slate-100 pb-2">
-              Official Notification Summary &amp; Scope
+              Description &amp; Notification Details
             </h3>
-            <div>${job.description}</div>
+            <div>${formattedDesc}</div>
           </div>
         `;
       }
 
-      return metricsHtml + descHtml;
+      return posterHtml + metricsHtml + descHtml;
     }
+
+    function openCurrentPosterLightbox() {
+      if (!window.__currentJobPoster) return;
+      openPosterLightbox(window.__currentJobPoster.src, window.__currentJobPoster.title);
+    }
+
+    function openPosterLightbox(src, title) {
+      document.getElementById('job-lightbox-img').src = src;
+      document.getElementById('job-lightbox-title').textContent = title || 'Job Poster';
+      document.getElementById('job-lightbox-download').href = src;
+      const modal = document.getElementById('job-poster-lightbox');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePosterLightbox() {
+      const modal = document.getElementById('job-poster-lightbox');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePosterLightbox();
+    });
 
     async function loadJobDetail() {
       const parts = window.location.pathname.split('/');
@@ -404,8 +470,11 @@
         // Set document title and metadata
         document.title = `${job.title} — Employees Services, Kasaragod`;
         const metaDesc = document.getElementById('meta-desc');
-        if (metaDesc && job.department) {
-          metaDesc.setAttribute('content', `${job.title} — ${job.department}. Last Date: ${formatDateDisplay(job.last_date)}. Scale of Pay: ${job.scale_of_pay || 'Standard Kerala Govt Scale'}.`);
+        if (metaDesc) {
+          const metaParts = [job.title];
+          if (job.department && job.department.trim()) metaParts.push(job.department.trim());
+          if (job.last_date) metaParts.push(`Last Date: ${formatDateDisplay(job.last_date)}`);
+          metaDesc.setAttribute('content', metaParts.join(' — '));
         }
         document.getElementById('breadcrumb-title').textContent = job.title;
 
@@ -422,60 +491,65 @@
           }
         }
 
+        const hasDept = job.department && job.department.trim();
+        const hasCat = job.category_no && job.category_no.trim();
+        const metaPills = [];
+        if (job.location && job.location.trim()) {
+          metaPills.push(`<div class="flex items-center gap-1"><span>📍</span><span class="font-medium text-slate-700">${escapeSafe(job.location)}</span></div>`);
+        }
+        if (job.job_type && job.job_type.trim()) {
+          metaPills.push(`<div class="flex items-center gap-1"><span>💼</span><span class="font-medium text-slate-700">${escapeSafe(job.job_type)}</span></div>`);
+        }
+        if (job.last_date) {
+          metaPills.push(`<div class="flex items-center gap-1"><span>📅</span><span>Last Date: <strong class="text-amber-800 font-mono font-bold">${formatDateDisplay(job.last_date)}</strong></span></div>`);
+        }
+
         // Render Main Detail Card
         detailCard.innerHTML = `
           <!-- Header & Top Badges -->
-          <div class="border-b border-slate-200 pb-6 mb-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="bg-blue-50 text-blue-900 border border-blue-200 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider">
-                  ${escapeSafe(job.department)}
-                </span>
-                ${job.category_no ? `
-                  <span class="bg-slate-100 text-slate-700 text-xs font-bold px-2.5 py-1 rounded-full font-mono">
-                    ${escapeSafe(job.category_no)}
-                  </span>
-                ` : ''}
+          <div class="border-b border-slate-200 pb-5 mb-6">
+            ${(hasDept || hasCat || urgencyBadge || job.is_featured) ? `
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${job.is_featured ? '<span class="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full">HOT</span>' : ''}
+                  ${hasDept ? `
+                    <span class="bg-blue-50 text-blue-900 border border-blue-200 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider">
+                      ${escapeSafe(job.department)}
+                    </span>
+                  ` : ''}
+                  ${hasCat ? `
+                    <span class="bg-slate-100 text-slate-700 text-xs font-bold px-2.5 py-1 rounded-full font-mono">
+                      ${escapeSafe(job.category_no)}
+                    </span>
+                  ` : ''}
+                </div>
+                ${urgencyBadge ? `<div class="flex items-center gap-2">${urgencyBadge}</div>` : ''}
               </div>
-              <div class="flex items-center gap-2">
-                ${urgencyBadge}
-              </div>
-            </div>
+            ` : ''}
 
             <h1 class="text-xl sm:text-2xl font-black text-slate-900 font-heading leading-snug">
               ${escapeSafe(job.title)}
             </h1>
 
-            <div class="flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-              <div class="flex items-center gap-1">
-                <span>📍</span>
-                <span class="font-medium text-slate-700">${escapeSafe(job.location || 'Kasaragod / Kerala')}</span>
+            ${metaPills.length > 0 ? `
+              <div class="flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
+                ${metaPills.join('<span>•</span>')}
               </div>
-              <span>•</span>
-              <div class="flex items-center gap-1">
-                <span>💼</span>
-                <span class="font-medium text-slate-700">${escapeSafe(job.job_type || 'Permanent State Service')}</span>
-              </div>
-              <span>•</span>
-              <div class="flex items-center gap-1">
-                <span>📅</span>
-                <span>Last Date: <strong class="text-amber-800 font-mono font-bold">${formatDateDisplay(job.last_date)}</strong></span>
-              </div>
-            </div>
+            ` : ''}
           </div>
 
           <!-- Action Buttons Bar -->
-          <div class="flex flex-wrap items-center gap-3 p-4 bg-blue-50/70 border border-blue-200 rounded-xl mb-8">
+          <div class="flex flex-wrap items-center gap-3 p-4 bg-blue-50/70 border border-blue-200 rounded-xl mb-6">
             ${job.apply_url ? `
               <a href="${escapeSafe(job.apply_url)}" target="_blank" rel="noopener noreferrer" class="gov-gold-btn px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 shadow-sm transition hover:scale-[1.01]">
-                <span>👉 Apply Online (Official Portal)</span>
+                <span>👉 Apply Online</span>
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
               </a>
             ` : ''}
 
             ${job.official_notification_url ? `
               <a href="${escapeSafe(job.official_notification_url)}" target="_blank" rel="noopener noreferrer" class="bg-white hover:bg-slate-100 text-blue-900 border border-blue-300 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition">
-                <span>📄 Download Official Notification</span>
+                <span>📎 Download Attachment</span>
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
               </a>
             ` : ''}
@@ -489,7 +563,7 @@
             </button>
           </div>
 
-          <!-- Dynamic Blocks / Content Area -->
+          <!-- Poster, Description & Dynamic Content Area -->
           <div id="job-dynamic-content" class="space-y-6">
             ${renderDynamicJobContent(job)}
           </div>
@@ -510,14 +584,24 @@
         const sidebarAction = document.getElementById('sidebar-action-card');
         const sidebarBtnApply = document.getElementById('btn-sidebar-apply');
         const sidebarBtnNotif = document.getElementById('btn-sidebar-notification');
-        sidebarBtnApply.href = job.apply_url || 'https://thulasi.psc.kerala.gov.in';
+        if (job.apply_url) {
+          sidebarBtnApply.href = job.apply_url;
+          sidebarBtnApply.classList.remove('hidden');
+        } else {
+          sidebarBtnApply.classList.add('hidden');
+        }
         if (job.official_notification_url) {
           sidebarBtnNotif.href = job.official_notification_url;
+          sidebarBtnNotif.textContent = '📎 Attached Document';
           sidebarBtnNotif.classList.remove('hidden');
         } else {
           sidebarBtnNotif.classList.add('hidden');
         }
-        sidebarAction.classList.remove('hidden');
+        if (job.apply_url || job.official_notification_url) {
+          sidebarAction.classList.remove('hidden');
+        } else {
+          sidebarAction.classList.add('hidden');
+        }
 
         // Load other vacancies into sidebar
         loadOtherVacancies(job.id);
@@ -545,13 +629,14 @@
           }
           container.innerHTML = filtered.map(item => {
             const formattedDate = item.last_date ? formatDateDisplay(item.last_date) : '';
+            const deptText = item.department && item.department.trim() ? item.department.trim() : '';
             return `
               <a href="/jobs/${encodeURIComponent(item.slug)}" class="block px-3.5 py-2.5 hover:bg-emerald-50/50 transition group">
                 <div class="font-bold text-blue-900 group-hover:text-blue-700 leading-snug line-clamp-2">
                   ${escapeSafe(item.title)}
                 </div>
                 <div class="flex items-center gap-2 text-[10px] text-slate-500 font-mono mt-1">
-                  <span class="text-emerald-700 font-semibold truncate max-w-[130px]">${escapeSafe(item.department)}</span>
+                  ${deptText ? `<span class="text-emerald-700 font-semibold truncate max-w-[130px]">${escapeSafe(deptText)}</span>` : '<span class="text-emerald-700 font-semibold">View Details &rarr;</span>'}
                   ${formattedDate ? '<span>•</span><span class="text-amber-800">Last: ' + formattedDate + '</span>' : ''}
                 </div>
               </a>
