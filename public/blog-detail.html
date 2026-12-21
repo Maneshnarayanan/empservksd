@@ -50,7 +50,13 @@
   <script>
     async function loadArticle() {
       const parts = window.location.pathname.split('/');
-      const slug = parts[parts.length - 1] || parts[parts.length - 2];
+      const rawSlug = parts[parts.length - 1] || parts[parts.length - 2];
+      let slug = rawSlug;
+      try {
+        slug = decodeURIComponent(rawSlug).normalize('NFC');
+      } catch (_) {
+        slug = rawSlug;
+      }
       const wrapper = document.getElementById('article-content-wrapper');
 
       if (!slug || slug === 'blogs') {

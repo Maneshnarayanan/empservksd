@@ -100,7 +100,7 @@ async function findBySlug(slug, onlyPublished = true) {
     LEFT JOIN administrators adm ON a.created_by = adm.id
     WHERE a.slug = $1
   `;
-  const params = [slug.trim().toLowerCase()];
+  const params = [String(slug || '').normalize('NFC').trim().toLowerCase()];
 
   if (onlyPublished) {
     params.push('published');
