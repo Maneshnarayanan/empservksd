@@ -160,7 +160,7 @@ async function findBySlug(slug, { onlyActive = false } = {}) {
     FROM job_vacancies
     WHERE slug = $1
   `;
-  const params = [String(slug || '').trim().toLowerCase()];
+  const params = [String(slug || '').normalize('NFC').trim().toLowerCase()];
 
   if (onlyActive) {
     params.push(true);

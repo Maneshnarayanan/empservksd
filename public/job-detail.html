@@ -439,7 +439,13 @@
 
     async function loadJobDetail() {
       const parts = window.location.pathname.split('/');
-      const slug = parts[parts.length - 1] || parts[parts.length - 2];
+      const rawSlug = parts[parts.length - 1] || parts[parts.length - 2];
+      let slug = rawSlug;
+      try {
+        slug = decodeURIComponent(rawSlug).normalize('NFC');
+      } catch (_) {
+        slug = rawSlug;
+      }
       const detailCard = document.getElementById('job-detail-card');
 
       if (!slug || slug === 'jobs' || slug === 'vacancies') {

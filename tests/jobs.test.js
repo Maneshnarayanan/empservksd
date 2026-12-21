@@ -64,6 +64,41 @@ describe('Job Vacancies & Public/Admin Recruitment Desk APIs', () => {
       expect(res.body.data.title).toContain('കെ.എസ്.ഇ.ബി');
     });
 
+    it('should create and retrieve a job vacancy with Malayalam title and description via Unicode slug', async () => {
+      const malTitle = 'സിവിൽ സപ്ലൈസ് വകുപ്പിൽ ഒഴിവുകൾ — 34,190 രൂപ വരെ ശമ്പളം';
+      const malDesc = 'കാസർഗോഡ് ജില്ലയിലെ ഒഴിവുകളിലേക്ക് യോഗ്യരായ ഉദ്യോഗാർത്ഥികളിൽ നിന്ന് അപേക്ഷ ക്ഷണിക്കുന്നു.';
+
+      const createRes = await agent
+        .post('/api/v1/admin/jobs')
+        .set('X-CSRF-Token', csrfToken)
+        .send({
+          title: malTitle,
+          description: malDesc,
+          is_active: true,
+        });
+
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.success).toBe(true);
+      const created = createRes.body.data;
+      expect(created.slug).toContain('സിവിൽ');
+
+      // Simulate browser URL encoding once (as fetch(`/api/v1/jobs/${encodeURIComponent(decodedSlug)}`) does)
+      const encodedSlug = encodeURIComponent(created.slug);
+      const apiRes = await request(app).get(`/api/v1/jobs/${encodedSlug}`);
+      expect(apiRes.status).toBe(200);
+      expect(apiRes.body.success).toBe(true);
+      expect(apiRes.body.data.title).toBe(malTitle);
+      expect(apiRes.body.data.description).toBe(malDesc);
+
+      // Verify detail page renders 200 and decodes pathname before re-encoding
+      const pageRes = await request(app).get(`/jobs/${encodedSlug}`);
+      expect(pageRes.status).toBe(200);
+      expect(pageRes.text).toContain('decodeURIComponent(rawSlug).normalize(\'NFC\')');
+
+      // Cleanup
+      await agent.delete(`/api/v1/admin/jobs/${created.id}`).set('X-CSRF-Token', csrfToken);
+    });
+
     it('should return 404 for unknown job vacancy slug', async () => {
       const res = await request(app).get('/api/v1/jobs/non-existent-vacancy-999');
       expect(res.status).toBe(404);
